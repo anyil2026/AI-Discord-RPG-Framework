@@ -1,84 +1,96 @@
 # AI Discord RPG Companion
 
-A modular Discord bot that combines deterministic mini-games, persistent player progression, and LLM-generated character dialogue and battle narration.
+A modular Discord character-companion bot that combines persistent RPG progression, interactive mini-games, deterministic combat, and LLM-generated in-character narration.
 
-This repository is a **public portfolio edition** of a privately used character bot. Personal character lore, private user details, real Discord IDs, API credentials, and local player data have been removed. The public version uses configurable sample characters and an English interface while preserving the underlying architecture and game systems.
+This repository is **an anonymized portfolio release derived from a privately deployed version used by a small friend group**. It preserves the original-character product design and Chinese-language experience while removing deployment secrets, real user identifiers, local player data, and private identity bindings. Public pseudonyms are configurable through environment variables.
 
-## Highlights
+> Runtime prompts and user-facing content are primarily written in Chinese because the bot was designed for Chinese-speaking users.
 
-- **18 slash commands** covering utilities, conversation, economy, casino-style games, and turn-based combat
-- **Persistent SQLite state** for wallets and weapon inventories
-- **Interactive Discord views** with buttons, per-user session ownership, and multi-round state
-- **OpenAI-compatible LLM integration** with asynchronous API calls
-- **Prompt routing** that separates conversational behavior from third-person battle narration
-- **Deterministic game logic**: Python controls probability, HP, wagers, and payouts; the LLM only narrates resolved outcomes
-- **Short-term conversation memory** isolated by guild, channel/thread, and user
-- **Role-based personalization** through an optional featured-user ID
-- **Multilingual input normalization** for English, Simplified Chinese, and Traditional Chinese weapon names
-- **Environment-based configuration** with no secrets stored in source code
+## Project Highlights
 
-## Architecture
+- **22 slash commands** spanning conversation, utilities, economy, shops, estate management, mini-games, betting, and combat
+- **Persistent SQLite state** for wallets, inventories, equipment, learned magic, player profiles, titles, furniture, estates, and consumable items
+- **Role-based personalization** through an optional bot-manager Discord user ID
+- **Short-term `/talk` memory** isolated by guild, channel or thread, and user
+- **Persistent player profiles** with an optional preferred name and one-line trait supplied to `/talk`
+- **Interactive Discord views** with button-based state and per-user interaction ownership
+- **HP/MP combat** with weapons, armor, accessories, physical attacks, learned magic, consumables, surrender, and narrated rounds
+- **Deterministic game resolution** in Python; the LLM cannot choose winners, change HP, award items, or modify currency
+- **Traditional and Simplified Chinese input aliases** normalized to canonical inventory and catalog names
+- **Hidden Easter eggs and manager-only content** retained as role-based product behavior
+- **OpenAI-compatible API integration** configured for DeepSeek by default
+
+## Design Principle: Python Resolves, the LLM Narrates
+
+The language model is deliberately kept outside authoritative game state.
 
 ```mermaid
 flowchart LR
-    A[Discord slash command or button] --> B[main.py]
-    B --> C[games.py]
-    B --> D[economy.py]
-    B --> E[ai.py]
-    C --> D
-    C --> E
-    D --> F[(SQLite)]
-    E --> G[OpenAI-compatible LLM API]
-    H[config.py] --> B
-    H --> C
-    H --> D
-    I[prompts.py] --> E
+    A[Discord command or button] --> B[Python command/view logic]
+    B --> C[Deterministic outcome and state transition]
+    C --> D[(SQLite persistence)]
+    C --> E[Resolved event summary]
+    E --> F[LLM narration]
+    F --> G[Discord response]
 ```
 
-The project intentionally keeps **game resolution** and **language generation** separate. A blackjack result, combat hit, HP change, or payout is calculated in Python before any narration request is sent to the model. This prevents the LLM from changing game state or inventing a different winner.
+Combat hit checks, dodge checks, HP/MP changes, wagers, payouts, inventory changes, gifts, and final winners are resolved in Python first. The LLM receives the already-resolved event and turns it into character-consistent prose. This separation makes state transitions more predictable and prevents generated text from overruling game logic.
 
-## Project Structure
+## Architecture
 
-```text
-.
-├── main.py          # Discord client, slash commands, and short-term talk memory
-├── games.py         # Interactive views, game state, combat, and narration routing
-├── economy.py       # SQLite wallets, inventory, purchases, and permissions
-├── ai.py            # OpenAI-compatible API wrapper and identity context
-├── config.py        # Environment variables, game constants, and weapon catalog
-├── prompts.py       # Public sample character prompt and food options
-├── .env.example     # Safe configuration template
-├── .gitignore       # Excludes secrets, databases, caches, and local environments
-├── requirements.txt
-├── CHANGELOG.md
-└── README.md
-```
+| Module | Responsibility |
+|---|---|
+| `main.py` | Discord client, slash commands, command routing, and the in-memory `/talk` buffer |
+| `ai.py` | OpenAI-compatible API wrapper, response trimming, and bot-manager identity context |
+| `config.py` | Environment variables, game catalogs, balance constants, aliases, and normalization helpers |
+| `economy.py` | SQLite schema, wallets, inventories, equipment, shops, profiles, titles, estates, and permissions |
+| `games.py` | Rock-paper-scissors, blackjack, craps, dice betting, high-low, Fate Cup, and knight-duel betting |
+| `combat.py` | Player-versus-character HP/MP sparring, deterministic outcomes, items, and narration requests |
+| `estate.py` | Estate interface, player-profile editing, title selection, furniture display, and visit events |
+| `market.py` | Read-only market and shop views |
+| `social.py` | Gift exchange, special return gifts, and gift-scene narration |
+| `prompts.py` | Chinese character prompt, world rules, task constraints, and food pool |
 
-## Commands
+## Command Overview
 
 | Category | Commands |
 |---|---|
-| Utilities | `/r`, `/roll`, `/luck`, `/choose` |
+| Utilities | `/r`, `/roll`, `/jrrp`, `/choose` |
 | Conversation | `/talk`, `/eat` |
-| Economy | `/wallet`, `/shop`, `/buy` |
-| Games | `/rps`, `/blackjack`, `/craps`, `/dicebet`, `/highlow`, `/fatecup` |
+| Economy and inventory | `/wallet`, `/market`, `/buy`, `/equip` |
+| Estate and social | `/estate`, `/furniture`, `/gift` |
+| Mini-games | `/rps`, `/blackjack`, `/craps`, `/dicebet`, `/highlow`, `/fatecup` |
 | Combat and betting | `/spar`, `/duelwinner`, `/duelscore` |
 
-### Selected Game Behavior
+## Persistent State and Personalization
 
-- **Blackjack:** interactive hit/stand flow; standing on exactly 21 pays four times the wager.
-- **Craps:** simplified opening-roll and point rules.
-- **High-Low:** progressive streak multipliers, ties that preserve the session, and voluntary cash-out.
-- **Sparring:** weapon-dependent attack profiles, five HP per participant, surrender handling, and LLM narration after Python resolves each round.
-- **Five-match duel:** users can bet on either the overall winner or the exact final score.
+SQLite is initialized automatically on startup. The database stores game progression, not API credentials or conversation transcripts.
 
-## Setup
+The bot-manager mechanism demonstrates role-based personalization without hard-coding a private identity. When `BOT_MANAGER_USER_ID` matches the current Discord user, the existing special relationship, forms of address, narrative branches, restricted titles, and hidden items remain available. Regular players receive a distinct but fully supported character relationship.
+
+Player-managed profile data is intentionally narrow: a preferred display name and one short trait. That context is included only when generating `/talk` responses. The six-message conversation buffer remains in process memory and is cleared when the bot restarts.
+
+## Chinese Language Support
+
+The product interface, character dialogue, narration prompts, catalog names, and worldbuilding remain in Chinese. This is intentional product localization rather than unfinished documentation.
+
+Traditional and Simplified Chinese aliases are normalized before inventory, shop, equipment, and command checks. Legacy character-name aliases are retained only as backward-compatible hidden-input mappings; public runtime names use `CHARACTER_NAME` and `COMBAT_NAME`.
+
+## Tech Stack
+
+- Python 3.10+
+- `discord.py` application commands and UI views
+- SQLite via the Python standard library
+- `openai` Python client with an OpenAI-compatible endpoint
+- `python-dotenv` for local environment configuration
+
+## Local Setup
 
 ### 1. Create a Discord application
 
-Create a bot through the Discord Developer Portal, invite it to a test server with the required application-command permissions, and copy the bot token.
+Create a bot in the Discord Developer Portal, invite it to a development server with application-command permissions, and copy its token.
 
-### 2. Clone and install
+### 2. Install the project
 
 ```bash
 git clone <your-repository-url>
@@ -90,98 +102,84 @@ pip install -r requirements.txt
 
 ### 3. Configure environment variables
 
-Copy the example file:
-
 ```bash
 cp .env.example .env
 ```
 
-Then add local credentials to `.env`:
+Add local credentials and configuration to `.env`:
 
 ```env
-DISCORD_TOKEN=your_discord_bot_token
-LLM_API_KEY=your_api_key
-LLM_MODEL=deepseek-chat
-LLM_BASE_URL=https://api.deepseek.com
+DISCORD_TOKEN=
+DEEPSEEK_API_KEY=
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+
+BOT_TIMEZONE=America/Chicago
+BOT_MANAGER_USER_ID=
+CHARACTER_NAME=Aldric
+COMBAT_NAME=Seren
+CURRENCY_NAME=銀幣
+
+BOT_DB_PATH=discord_character_bot.db
+STARTING_COINS=100
+ENABLE_ECONOMY=1
 ```
 
-`.env` is excluded by `.gitignore` and should never be committed.
+`BOT_MANAGER_USER_ID` must be a numeric Discord user ID. Leave it empty to disable manager-only behavior. Choose stable character names before creating a long-lived production database because character-specific Easter-egg item names are stored in inventory records.
 
-### 4. Run locally
+### 4. Run
 
 ```bash
 python main.py
 ```
 
-The bot can continue to run from a local computer after the repository is published. GitHub stores and displays the code; it does not host the running Discord process unless a separate deployment service is configured.
+Global slash-command synchronization occurs during startup. GitHub hosts the source repository; a separate local machine or deployment service must run the Discord process.
 
-## Configuration
+## Environment Variables
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `DISCORD_TOKEN` | none | Discord bot credential |
-| `LLM_API_KEY` | none | API credential for an OpenAI-compatible provider |
-| `LLM_MODEL` | `deepseek-chat` | Chat-completions model name |
-| `LLM_BASE_URL` | `https://api.deepseek.com` | Provider endpoint |
-| `BOT_TIMEZONE` | `America/Chicago` | Date boundary for the daily-luck command |
-| `FEATURED_USER_ID` | `0` | Optional role-based personalization; `0` disables it |
-| `BOT_DB_PATH` | `discord_rpg_bot.db` | Local SQLite file |
+| `DEEPSEEK_API_KEY` | none | API credential for the configured language-model provider |
+| `DEEPSEEK_MODEL` | `deepseek-chat` | Chat-completions model name |
+| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | OpenAI-compatible API endpoint |
+| `BOT_TIMEZONE` | `America/Chicago` | Date boundary for daily content |
+| `BOT_MANAGER_USER_ID` | empty / disabled | Optional role-based manager personalization |
+| `CHARACTER_NAME` | `Aldric` | Public companion pseudonym |
+| `COMBAT_NAME` | `Seren` | Public sparring-partner pseudonym |
+| `CURRENCY_NAME` | `銀幣` | User-facing currency label |
+| `BOT_DB_PATH` | `discord_character_bot.db` | SQLite database path |
 | `STARTING_COINS` | `100` | Initial wallet balance |
-| `ENABLE_ECONOMY` | `1` | Enable or disable wallet and inventory checks |
-| `CHARACTER_NAME` | `Aldric` | Public sample companion name |
-| `RIVAL_NAME` | `Seren` | Public sample rival name |
-| `CURRENCY_NAME` | `coins` | Display name for virtual currency |
+| `ENABLE_ECONOMY` | `1` | Enable or bypass economy ownership checks |
 
-## Privacy and Public-Repository Safety
+## Privacy and Public-Release Notes
 
-The repository is designed so the following remain local:
+The repository does not include:
 
-- Discord tokens and LLM API keys
-- Real user IDs
-- SQLite player data
-- Private character prompts or personal worldbuilding
-- Private conversation logs
+- Discord bot tokens or LLM API keys
+- Real Discord user IDs or guild IDs
+- `.env` files
+- SQLite player databases
+- Chat transcripts or local runtime logs
+- Friend-group player records or private nicknames
 
-The public AI wrapper logs only the API finish reason and errors; it does **not** print full user messages or model replies to the console.
+The API wrapper logs only completion status and exceptions, not complete user messages, model replies, or reasoning text. Runtime `/talk` messages are sent to the configured external LLM provider, so deployments should follow that provider's data-handling policy.
 
-## Design Decisions
+`.gitignore` excludes credentials, SQLite files, Python caches, virtual environments, IDE metadata, and operating-system files.
 
-### Why use an LLM only for narration?
+## Validation Performed for This Release
 
-Random outcomes and state transitions are easier to test and trust when they remain deterministic Python logic. The LLM receives a resolved summary and turns it into characterful prose, but it cannot award currency, change HP, or select the winner.
+- Python syntax compilation across all source modules
+- Internal import and symbol-resolution checks
+- SQLite initialization and starter-player smoke checks
+- Static scans for credentials, long numeric Discord IDs, database files, environment files, and conversation-log artifacts
 
-### Why keep conversation memory in RAM?
-
-The six-message buffer provides lightweight continuity without creating a permanent conversation database. It is isolated per user and channel/thread and is cleared when the process restarts. A future version could move this behind a storage interface for optional persistence.
-
-### Why include a featured-user role?
-
-It demonstrates identity-aware product behavior and permission checks without requiring a full account system. The public version stores no personal profile; it only compares the current Discord ID with an optional environment variable.
+Live Discord command synchronization, button interaction, and external LLM calls were **not** executed in the artifact environment.
 
 ## Development History
 
-The project began as a single-file conversational prototype and evolved through five private milestones before this sanitized portfolio release:
-
-```text
-v1  Conversational prototype and API integration
-v2  SQLite economy, interactive games, and persistent inventory
-v3  Six-module refactor and weapon-based combat
-v4  Party-game expansion and payout balancing
-v5  Short-term memory, multilingual normalization, and prompt routing
-v6  Public portfolio edition, de-identification, English interface, and generic configuration
-```
-
-See [`CHANGELOG.md`](CHANGELOG.md) for the reconstructed pre-Git history and the v6 public-release changes. Future development should be recorded through focused commits, tags, and GitHub releases.
-
-## Possible Next Steps
-
-- Anonymous command-usage analytics and latency measurements
-- Automated tests for probability, payout, and inventory edge cases
-- Persistent or Redis-backed conversation memory
-- Containerized deployment
-- Localization files instead of hard-coded interface strings
-- Configurable game catalogs and pluggable character profiles
+The project evolved from a single-file conversational prototype into a ten-module RPG companion application. See [`CHANGELOG.md`](CHANGELOG.md) for the reconstructed private milestones and the v7 portfolio-release changes.
 
 ## License
 
-No open-source license has been selected for this portfolio edition. Add a license before inviting reuse or external contributions.
+No open-source license has been selected for this portfolio release. Add a license before inviting reuse or external contributions.

@@ -4,59 +4,71 @@ from typing import Optional
 import discord
 from openai import OpenAI
 
-from config import FEATURED_USER_ID, LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
+from config import (
+    BOT_MANAGER_USER_ID,
+    DEEPSEEK_API_KEY,
+    DEEPSEEK_BASE_URL,
+    DEEPSEEK_MODEL,
+)
 from prompts import CHARACTER_SYSTEM_PROMPT
 
 
-llm_client = (
-    OpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL)
-    if LLM_API_KEY
+deepseek_client = (
+    OpenAI(
+        api_key=DEEPSEEK_API_KEY,
+        base_url=DEEPSEEK_BASE_URL,
+    )
+    if DEEPSEEK_API_KEY
     else None
 )
 
 
-def is_featured_user(user_id: int) -> bool:
-    """Return whether a Discord user matches the optional featured-user ID."""
-    return FEATURED_USER_ID != 0 and user_id == FEATURED_USER_ID
+def is_bot_manager(user_id: int) -> bool:
+    """Return whether a Discord user is the configured bot manager."""
+    return BOT_MANAGER_USER_ID != 0 and user_id == BOT_MANAGER_USER_ID
 
 
 def identity_note_for_user(interaction: discord.Interaction) -> str:
-    """Provide role-scoped identity context without exposing private profile data."""
+    """Build the role-specific identity note sent to the language model."""
     display_name = interaction.user.display_name
 
-    if is_featured_user(interaction.user.id):
+    if is_bot_manager(interaction.user.id):
         return (
-            "Identity context: the current Discord user is the configured featured user. "
-            "You may respond with greater familiarity, warmth, and protective concern, "
-            "but do not invent personal facts or repeat an honorific in every reply."
+            "身份確認：當前與你對話的人是系統設定的 bot manager，也是你在世界觀中侍奉的主君本人。"
+            "這是最高優先級身份資訊，不得忽略。"
+            "你不得把對方稱作閣下、朋友；如果稱呼，只能使用「我的主君」，但並不是每次都必須稱呼。"
+            "她是你侍奉的人、你宣誓守護的人，也是你忠貞愛慕之人。"
+            "面對她時，你可以更溫柔、更縱容、更帶有守護欲，但仍必須尊重她的主導權與選擇。"
         )
 
     return (
-        f"Identity context: the current Discord user is {display_name!r}, an ordinary user. "
-        "Be warm and courteous, but do not give them exclusive loyalty, romantic attention, "
-        "or featured-user treatment."
+        f"當前與你對話的人不是 bot manager，而是 Discord 使用者「{display_name}」。"
+        "你不得把對方稱作我的主君。"
+        "你不得把對主君的專屬愛慕、守護欲和親密投射到對方身上。"
+        "你應以溫暖、友好、有禮的騎士態度回應。"
     )
 
 
 def trim_discord_message(text: Optional[str], limit: int = 1800) -> str:
-    """Keep model output within a conservative Discord message limit."""
+    """Normalize an LLM reply and keep it within Discord's message limit."""
     if not text:
-        return "The messenger returned without a usable reply."
+        return "抱歉，遠方的信使沒有帶回有效回音。"
 
-    cleaned = text.strip()
-    if not cleaned:
-        return "The messenger returned with a blank page."
+    text = text.strip()
 
-    if cleaned in {"...", "......", "."}:
-        return "I heard you, but the reply came back too faint. Please try once more."
+    if not text:
+        return "抱歉，遠方的信使只帶回了一張空白羊皮紙。"
 
-    if len(cleaned) <= limit:
-        return cleaned
+    if text in ["……", "...", "......", "。", "。。。"]:
+        return "我聽見了，只是方才的回音太輕。請再說一次，好嗎？"
 
-    return cleaned[: limit - 1] + "…"
+    if len(text) <= limit:
+        return text
+
+    return text[: limit - 1] + "…"
 
 
-async def call_llm(
+async def call_deepseek(
     *,
     interaction: discord.Interaction,
     user_message: str,
@@ -67,17 +79,20 @@ async def call_llm(
     extra_context: Optional[str] = None,
     system_prompt: Optional[str] = None,
 ) -> str:
-    """Call an OpenAI-compatible chat-completions endpoint.
+    """Call the OpenAI-compatible language-model provider.
 
-    `use_identity_note=False` is useful for third-person narration.
-    `extra_context` can carry short-term conversation history.
-    `system_prompt` allows feature-specific prompt routing.
+    Disable ``use_identity_note`` for third-person narration. ``extra_context``
+    carries short-term conversation or profile context, while ``system_prompt``
+    allows a feature-specific narrator prompt instead of the full character prompt.
     """
-    if llm_client is None:
-        return "The language-model client is not configured. Check LLM_API_KEY."
+    if deepseek_client is None:
+        return "遠方的信使尚未備好。請確認 DEEPSEEK_API_KEY。"
 
     active_system_prompt = CHARACTER_SYSTEM_PROMPT if system_prompt is None else system_prompt
-    messages = [{"role": "system", "content": active_system_prompt}]
+
+    messages = [
+        {"role": "system", "content": active_system_prompt},
+    ]
 
     if use_identity_note:
         messages.append({"role": "system", "content": identity_note_for_user(interaction)})
@@ -94,8 +109,8 @@ async def call_llm(
 
     try:
         completion = await asyncio.to_thread(
-            llm_client.chat.completions.create,
-            model=LLM_MODEL,
+            deepseek_client.chat.completions.create,
+            model=DEEPSEEK_MODEL,
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
@@ -103,10 +118,11 @@ async def call_llm(
         )
 
         choice = completion.choices[0]
-        print("LLM finish_reason:", choice.finish_reason)
+        print("DeepSeek finish_reason:", choice.finish_reason)
+
         reply = getattr(choice.message, "content", None)
         return trim_discord_message(reply)
 
     except Exception as exc:
-        print(f"LLM API error: {exc}")
-        return "The messenger lost the road. Please try again in a moment."
+        print(f"DeepSeek API error: {exc}")
+        return "遠方的信使在路上迷失了。稍後再試，好嗎？"

@@ -2,9 +2,9 @@
 
 All notable changes to the AI Discord RPG Companion are documented here.
 
-Versions 1–5 were reconstructed from archived private source snapshots. Release dates are omitted because the archives did not contain reliable version timestamps. Version 6 is the first sanitized portfolio release and the recommended starting point for Git-based development.
+Versions 1–6 are reconstructed from archived private and public snapshots. Release dates are omitted because the early archives did not contain reliable version timestamps. Version 7 is the final anonymized portfolio release based on the completed private V7 codebase.
 
-The format is inspired by [Keep a Changelog](https://keepachangelog.com/), while version numbers reflect the project's actual milestones rather than strict semantic versioning.
+The format is inspired by [Keep a Changelog](https://keepachangelog.com/), while version numbers reflect project milestones rather than strict semantic versioning.
 
 ## Evolution at a Glance
 
@@ -15,43 +15,85 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/), while
 | v3 | 6 modules | 15 | 1,649 | Modular refactor and stat-based combat |
 | v4 | 6 modules | 18 | 1,988 | Party-game expansion and gameplay iteration |
 | v5 | 6 modules | 18 | 2,195 | Short-term memory, multilingual normalization, and prompt routing |
-| v6 | 6 modules + repository docs | 18 | 2,164 | Sanitized public portfolio edition |
+| v6 | 6 modules + repository docs | 18 | 2,164 | First sanitized public portfolio edition |
+| v7 | 10 modules + repository docs | 22 | 5,362 | Completed RPG systems and final anonymized portfolio release |
 
 \*Approximate line counts include comments and prompt definitions.
 
 ---
 
-## v6 — Public Portfolio Edition
+## v7 — Final Portfolio Release
 
 ### Added
 
-- Added a complete English `README.md` with architecture, setup, command catalog, configuration, privacy notes, design decisions, and future roadmap.
-- Added `.env.example`, `.gitignore`, and `requirements.txt` for safe public setup.
-- Added configurable public sample character names, rival names, currency labels, timezone, database path, and featured-user behavior.
-- Added generic English weapon names while retaining Simplified and Traditional Chinese input aliases as a localization example.
-- Added a provider-neutral OpenAI-compatible configuration layer through `LLM_API_KEY`, `LLM_MODEL`, and `LLM_BASE_URL`.
+- Added a persistent player profile with an optional preferred name and one-line trait for `/talk` personalization.
+- Added the estate system with house upgrades, furniture ownership, displayed/stored furniture, estate naming, visit narration, and non-LLM visit events.
+- Added persistent title ownership, active-title selection, and a hidden manager-only title.
+- Added armor, accessories, equipment loadouts, learned magic, HP/MP combat, physical and magical attacks, and combat consumables.
+- Added grocery gifts, character gift scenes, and special return gifts unavailable from regular shops.
+- Added separate market views for weapons, armor, magic scrolls, accessories, groceries, titles, furniture, and house upgrades.
+- Added `combat.py`, `estate.py`, `market.py`, and `social.py` as focused modules.
+- Added `.env.example`, `.gitignore`, an English recruiter-facing `README.md`, and this updated changelog for the final release.
 
 ### Changed
 
-- Replaced private character names, relationships, worldbuilding, signature items, and personal user details with generic sample content.
-- Renamed private-domain identifiers to reusable concepts such as `CHARACTER_NAME`, `RIVAL_NAME`, and `FEATURED_USER_ID`.
-- Converted command descriptions, user-facing game text, comments, docstrings, and sample prompts to English.
-- Replaced the private daily-luck command name with `/luck` for public readability.
-- Reframed featured-user behavior as optional role-based personalization without health, romance, or personal-profile assumptions.
-- Generalized the AI wrapper from a provider-specific helper to `call_llm()` while preserving asynchronous OpenAI-compatible chat completions.
-- Removed console logging of complete model responses; the public version logs only finish reasons and errors.
-- Changed canonical inventory storage to English weapon names while preserving multilingual input normalization.
+- Used the private V7 source as the sole implementation base; no feature-level redesign or architecture rewrite was performed.
+- Replaced code-level private-user identifiers with the reusable `BOT_MANAGER_USER_ID` and `is_bot_manager()` mechanism.
+- Preserved all manager-versus-regular-player differences, including forms of address, narrative branches, restricted content, titles, hidden items, and relationship context.
+- Added configurable `CHARACTER_NAME` and `COMBAT_NAME` public pseudonyms while preserving the original-character prompts, worldbuilding, and Chinese product experience.
+- Converted developer-facing comments and docstrings to concise English while retaining Chinese user-facing text, prompts, catalog content, aliases, and narration rules.
+- Kept combat, betting, inventory, payout, and state transitions authoritative in Python; the LLM remains responsible for narration only.
+- Made the OpenAI-compatible endpoint, model, timezone, database path, currency label, starting balance, and economy switch configurable through environment variables.
+- Reduced ready-event logging to a guild count rather than printing guild names and IDs.
+- Updated console logging so complete model replies and reasoning content are not printed.
+
+### Compatibility
+
+- Retained Traditional and Simplified Chinese aliases and normalization mappings.
+- Retained legacy hidden character-name aliases for backward-compatible Easter-egg input.
+- Kept the existing SQLite schema design and used only additive initialization/migration behavior.
+- Kept the existing numerical balance, game rules, combat formulas, item effects, and payout multipliers.
+
+### Fixed
+
+- Corrected a character-prompt sentence that accidentally described a male knight as the family's “second daughter.”
+- Allowed an empty `BOT_MANAGER_USER_ID` placeholder without emitting a numeric-ID warning.
+- Prevented full LLM response and reasoning content from being written to runtime logs.
 
 ### Security and Privacy
 
-- Confirmed that no API key, Discord token, real Discord ID, private database, or private conversation log is included.
-- Added ignore rules for `.env`, SQLite files, caches, virtual environments, IDE settings, and operating-system metadata.
-- Removed private prompts and personal narrative assumptions from battle narration.
+- Confirmed that the release contains no Discord token, LLM API key, real Discord user ID, private guild ID, `.env`, SQLite database, chat transcript, or friend-group player record.
+- Added ignore rules for secrets, databases, Python caches, virtual environments, IDE metadata, and operating-system files.
+- Replaced private identity bindings with environment-based configuration while preserving role-based behavior.
 
 ### Validation
 
-- Passed Python syntax compilation for all six source modules.
-- Full runtime integration was not executed in the artifact environment because `discord.py` was not installed there; install `requirements.txt` before local execution.
+- Passed Python syntax compilation for all ten source modules.
+- Passed internal module-name and import-symbol checks.
+- Passed SQLite initialization and starter-player smoke checks.
+- Live Discord interaction and external LLM requests were not executed in the artifact environment.
+
+---
+
+## v6 — First Public Portfolio Edition
+
+### Added
+
+- Added the first English repository documentation, `.env.example`, `.gitignore`, and public setup instructions.
+- Added configurable public sample character names, rival names, currency labels, timezone, database path, and featured-user behavior.
+- Added a provider-neutral OpenAI-compatible configuration layer.
+
+### Changed
+
+- Replaced private identifiers and user details with generic sample content in the first public branch.
+- Renamed private-domain identifiers to reusable role and character concepts.
+- Removed console logging of complete model responses.
+- Preserved deterministic Python game resolution and multilingual input normalization.
+
+### Security and Privacy
+
+- Removed credentials, real IDs, local databases, and conversation logs from the repository.
+- Added public-repository ignore rules for local configuration and generated state.
 
 ---
 
@@ -63,9 +105,9 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/), while
 - Isolated chat history by guild, channel/thread, and user.
 - Added safe handling for new users and empty conversation histories.
 - Added per-message trimming before history is inserted into model context.
-- Extended the LLM wrapper with optional `extra_context` and `system_prompt` parameters.
+- Extended the LLM wrapper with optional feature-specific context and system prompts.
 - Added dedicated narrator prompts for character-versus-rival duels and player-versus-character sparring.
-- Added optional featured-user sparring context that changed narration without changing HP, probability, or winners.
+- Added optional special-user sparring context that changed narration without changing HP, probability, or winners.
 - Added Simplified and Traditional Chinese weapon aliases normalized to one database representation.
 
 ### Changed
@@ -105,13 +147,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/), while
 
 ### Added
 
-- Split the project into six focused modules:
-  - `main.py` for Discord events and slash commands.
-  - `ai.py` for LLM integration and identity context.
-  - `config.py` for environment variables, limits, and game constants.
-  - `economy.py` for SQLite wallets, inventories, purchases, and permissions.
-  - `games.py` for interactive views and stateful game logic.
-  - `prompts.py` for character and food prompt content.
+- Split the project into six focused modules for Discord routing, LLM integration, configuration, persistence, games, and prompts.
 - Added configurable wager limits.
 - Added weapon-specific attack and opponent-dodge profiles.
 - Added a hidden role-gated signature weapon.
@@ -156,26 +192,10 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/), while
 
 - Created the initial single-file Discord bot using `discord.py` application commands.
 - Added global slash-command synchronization.
-- Added six utility and conversation commands for random rolls, deterministic daily luck, option selection, meal choice, and character dialogue.
+- Added utility and conversation commands for random rolls, deterministic daily luck, option selection, meal choice, and character dialogue.
 - Integrated an OpenAI-compatible LLM client.
 - Moved synchronous model calls off the Discord event loop using `asyncio.to_thread`.
 - Added `.env`-based token, model, and optional user-role configuration.
 - Added user-ID-based response differentiation.
 - Added response trimming, blank-response fallbacks, and API error handling.
 - Added a setting-aware character prompt with tone and world constraints.
-
----
-
-## Post-v6 Development Workflow
-
-Starting with v6, use Git rather than copied source snapshots:
-
-1. Make one focused change at a time.
-2. Test locally.
-3. Commit with a descriptive message, for example:
-   - `feat: add anonymous command analytics`
-   - `fix: prevent duplicate high-low resolution`
-   - `refactor: move talk memory behind a storage interface`
-4. Push commits to GitHub.
-5. Tag stable milestones such as `v6.0.0`.
-6. Add future work under an `[Unreleased]` section before publishing a release.
