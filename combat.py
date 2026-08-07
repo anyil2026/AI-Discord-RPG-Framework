@@ -147,6 +147,7 @@ class AttackSelect(discord.ui.Select):
             min_values=1,
             max_values=1,
             options=options,
+            row=0,
         )
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -161,14 +162,10 @@ class AttackSelect(discord.ui.Select):
             return
 
         selection = self.values[0]
-        await interaction.response.edit_message(content="行動已選擇，正在結算……", view=None)
+        # Acknowledge the selection without creating another Discord message.
+        # The main battle message is edited in place during resolution.
+        await interaction.response.defer()
         await self.battle.resolve_attack(interaction, selection)
-
-
-class AttackChoiceView(discord.ui.View):
-    def __init__(self, battle: "SparView"):
-        super().__init__(timeout=90)
-        self.add_item(AttackSelect(battle))
 
 
 class CombatItemSelect(discord.ui.Select):
@@ -253,6 +250,20 @@ class SparView(discord.ui.View):
         self.processing = False
         self.finished = False
 
+        # Keep attack selection on the main battle message instead of opening
+        # a new ephemeral message every round.
+        self.add_item(AttackSelect(self))
+
+    def refresh_attack_select(self) -> None:
+        """Rebuild the attack menu so displayed rates and selection state stay current."""
+        for child in list(self.children):
+            if isinstance(child, AttackSelect):
+                self.remove_item(child)
+
+        attack_select = AttackSelect(self)
+        attack_select.disabled = self.processing or self.finished
+        self.add_item(attack_select)
+
     @property
     def player_max_hp(self) -> int:
         return self.base_max_hp + self.temp_max_hp_bonus
@@ -328,7 +339,7 @@ class SparView(discord.ui.View):
             return False
         return True
 
-    def render(self, note: str = "選擇行動開始下一回合。") -> str:
+    def render(self, note: str = "從下方選單選擇物理攻擊或魔法；也可以使用道具或投降。") -> str:
         recent = (
             "\n\n".join(self.log[-4:])
             if self.log
@@ -395,6 +406,7 @@ class SparView(discord.ui.View):
             return None
 
         self.finished = True
+        self.refresh_attack_select()
         set_all_items_disabled(self, True)
         self.stop()
 
@@ -429,6 +441,8 @@ class SparView(discord.ui.View):
             data = MAGIC_SHOP.get(spell)
             if data is None or spell not in owned_spells(self.user_id):
                 await interaction.followup.send("這項魔法目前不在你的法術列表裡。", ephemeral=True)
+                self.refresh_attack_select()
+                await self.edit_main("請重新選擇本回合的攻擊方式。")
                 return
             cost = int(data.get("mp_cost", 0))
             if self.player_mp < cost:
@@ -436,6 +450,8 @@ class SparView(discord.ui.View):
                     f"MP 不足。**{spell}** 需要 {cost} MP，你目前只有 {self.player_mp} MP。",
                     ephemeral=True,
                 )
+                self.refresh_attack_select()
+                await self.edit_main("MP 不足；請改用物理攻擊或選擇其他魔法。")
                 return
             self.player_mp -= cost
             action_label = f"施放{spell}（消耗 {cost} MP）"
@@ -443,6 +459,8 @@ class SparView(discord.ui.View):
             enemy_dodge_rate = self.magic_enemy_dodge_rate(spell)
         else:
             await interaction.followup.send("無法辨識這個攻擊選項。", ephemeral=True)
+            self.refresh_attack_select()
+            await self.edit_main("請重新選擇本回合的攻擊方式。")
             return
 
         self.processing = True
@@ -490,8 +508,9 @@ class SparView(discord.ui.View):
         note = self.finish_note()
         if note is None:
             self.processing = False
+            self.refresh_attack_select()
             set_all_items_disabled(self, False)
-            note = "切磋繼續。選擇下一個行動。"
+            note = "切磋繼續。從下方選單選擇下一個攻擊，或使用道具。"
         await self.edit_main(note)
 
     def apply_item_effect(self, item: str, effect: dict) -> tuple[bool, str]:
@@ -608,26 +627,16 @@ class SparView(discord.ui.View):
         note = self.finish_note()
         if note is None:
             self.processing = False
+            self.refresh_attack_select()
             set_all_items_disabled(self, False)
             note = "道具已消耗。切磋繼續。"
         await self.edit_main(note)
 
-    @discord.ui.button(label="攻擊", style=discord.ButtonStyle.danger)
-    async def attack(
-        self,
-        interaction: discord.Interaction,
-        button: discord.ui.Button,
-    ):
-        if self.processing:
-            await interaction.response.send_message("上一個行動仍在結算。", ephemeral=True)
-            return
-        await interaction.response.send_message(
-            "選擇物理攻擊，或從已學會的魔法中挑選一項：",
-            view=AttackChoiceView(self),
-            ephemeral=True,
-        )
-
-    @discord.ui.button(label="使用道具", style=discord.ButtonStyle.primary)
+    @discord.ui.button(
+        label="使用道具",
+        style=discord.ButtonStyle.primary,
+        row=1,
+    )
     async def use_item(
         self,
         interaction: discord.Interaction,
@@ -649,13 +658,18 @@ class SparView(discord.ui.View):
             ephemeral=True,
         )
 
-    @discord.ui.button(label="投降", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(
+        label="投降",
+        style=discord.ButtonStyle.secondary,
+        row=1,
+    )
     async def surrender(
         self,
         interaction: discord.Interaction,
         button: discord.ui.Button,
     ):
         self.finished = True
+        self.refresh_attack_select()
         set_all_items_disabled(self, True)
         self.stop()
         await interaction.response.edit_message(
